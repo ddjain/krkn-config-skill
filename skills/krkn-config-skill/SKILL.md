@@ -15,7 +15,6 @@ Never use a local clone as the source for config or scenario template fields. Fe
 - Fetch the selected file contents from the raw endpoint. For the default branch, the form is `https://raw.githubusercontent.com/krkn-chaos/krkn/refs/heads/main/<path>`; use `refs/heads/<branch>` or `refs/tags/<tag>` when the user specifies a ref. Example paths include `config/config_kubernetes.yaml` and `scenarios/kube/pod.yml`.
 - Use the same ref for the root config template and scenario template. Do not fill missing fields from memory. If upstream cannot be reached or the selected files do not clarify a required field, tell the user what is missing and ask how they want to proceed.
 - Mention the upstream ref and template paths used when presenting the generated files.
-- For the run command, consult the current [krknctl documentation](https://krkn-chaos.dev/docs/krknctl/usage/) and the installed `krknctl` CLI, if available. Use `krknctl list available` and `krknctl describe <scenario>` to confirm the supported scenario name and its flags; do not infer these from the standalone Python YAML.
 
 ## Reconcile with the runner that will execute the config
 
@@ -23,10 +22,7 @@ Upstream templates describe the *shape* of the configuration, but the code that 
 
 - Grep the local `run_kraken.py` for direct dictionary accesses such as `config["elastic"]`; every key found this way must exist in the generated root config even when the upstream template omits it. Add missing required sections with safe disabled defaults (for example `elastic: {enable_elastic: False}`).
 - Confirm the scenario-type key under `chaos_scenarios` (for example `pod_disruption_scenarios` vs `pod_scenarios`) exists in the local plugin registry: check the `scenario_plugin_factory` and each plugin's config-key implementation (for example a `get_config_keys()` method) rather than trusting the upstream example key. Adjust the generated config to the key the local registry expects.
-- Do not let this reconciliation widen scope: only add or rename keys the local runner requires; keep all scenario values as already decided.
 - Report the checkout's version (for example `git describe --always`) next to the upstream ref used for templates so any drift is visible to the user.
-
-When execution will use `krknctl` instead of a local checkout, this reconciliation is not needed; krknctl flags come from its own `describe` output.
 
 When launching a local `run_kraken.py`, use the checkout's virtual environment if one exists (for example `.venv/bin/python`) rather than the system Python, to avoid dependency failures such as missing `pyfiglet`.
 
@@ -59,9 +55,8 @@ If the required target cannot be identified from read-only queries, ask the user
 - Keep scenario file paths relative to the Krkn working directory expected by the runner. For the default `runs/<scenario-slug>/` layout, run from the Krkn repo root and reference the scenario as `runs/<scenario-slug>/scenario.yaml` in `config.yaml`. Use the kubeconfig path and context the user selected; do not copy kubeconfig contents into YAML.
 - Use a dedicated namespace and unique label selector for an example workload when practical. If the user expects a runnable example but there is no matching workload, ask whether they want a manifest included; do not create it on the cluster.
 - Write only the requested files in the requested workspace. Preserve unrelated configs and scenarios.
-- Check YAML syntax and that referenced files and paths line up. Do not run a live chaos scenario as a validation step. Always recommend `krknctl` to execute a scenario; do not recommend the standalone Python build (`run_kraken.py`) as the normal run method. Build the exact `krknctl run <scenario-name> --kubeconfig <path> [scenario flags]` command from the current CLI description or docs, and state any needed working directory. If krknctl does not support the requested scenario, tell the user and ask how they want to proceed rather than silently falling back to Python.
-- Be clear that `krknctl` runs a published scenario by name with CLI flags and does not consume the standalone `config.yaml` or scenario YAML generated here. Keep the generated YAML as requested config artifacts, and don't claim the krknctl command executes those files.
+- Check YAML syntax and that referenced files and paths line up. Do not run a live chaos scenario as a validation step. Build the exact run command from the local checkout: `<python> run_kraken.py --config <path to generated config.yaml>`, executed from the Krkn repo root, where `<python>` is the checkout's virtualenv interpreter when one exists (for example `.venv/bin/python`) and the system `python3` otherwise. Verify the `--config` flag with `run_kraken.py --help` before presenting the command. Do not recommend `krknctl`; this skill targets the standalone Python runner, and the generated `config.yaml`/`scenario.yaml` are the files it consumes.
 
 ## Report the result
 
-Summarize the selected plugin, kubeconfig/context (without secrets), target selectors, defaults, and files created. Include the upstream ref and source template paths. Provide the exact krknctl command and any required working directory, while keeping execution separate from config generation. State that krknctl does not consume the generated YAML. If any requirement remains unresolved, ask the next focused question instead of presenting a supposedly final config.
+Summarize the selected plugin, kubeconfig/context (without secrets), target selectors, defaults, and files created. Include the upstream ref and source template paths, plus the local checkout version from the reconciliation step. Provide the exact `<python> run_kraken.py --config <path>` command and the required working directory (the Krkn repo root), while keeping execution separate from config generation. If any requirement remains unresolved, ask the next focused question instead of presenting a supposedly final config.
