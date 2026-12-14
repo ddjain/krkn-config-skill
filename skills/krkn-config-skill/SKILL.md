@@ -1,0 +1,53 @@
+---
+name: krkn-config-skill
+description: Turn plain-language Kubernetes or OpenShift chaos-test requests into minimal Krkn configuration and scenario YAML, using live upstream templates and read-only cluster discovery when a target context is provided.
+---
+
+# Krkn scenario configuration
+
+Use this skill when a user wants a Krkn scenario translated into configuration they can run with Krkn. Treat config generation and scenario execution as separate tasks: producing YAML does not authorize applying workloads or running chaos.
+
+## Use current upstream templates
+
+Never use a local clone as the source for config or scenario template fields. Fetch current files from the public Krkn repository before choosing a scenario type or writing its YAML.
+
+- Use the GitHub Contents API to inspect the relevant directories, for example `https://api.github.com/repos/krkn-chaos/krkn/contents/config?ref=main` and `https://api.github.com/repos/krkn-chaos/krkn/contents/scenarios?ref=main`. Query a nested scenario directory when needed.
+- Fetch the selected file contents from the raw endpoint. For the default branch, the form is `https://raw.githubusercontent.com/krkn-chaos/krkn/refs/heads/main/<path>`; use `refs/heads/<branch>` or `refs/tags/<tag>` when the user specifies a ref. Example paths include `config/config_kubernetes.yaml` and `scenarios/kube/pod.yml`.
+- Use the same ref for the root config template and scenario template. Do not fill missing fields from memory. If upstream cannot be reached or the selected files do not clarify a required field, tell the user what is missing and ask how they want to proceed.
+- Mention the upstream ref and template paths used when presenting the generated files.
+
+## Clarify the scenario before generating files
+
+Translate the user's description into a specific Krkn plugin type and a bounded target. Use answers already present in the conversation; ask only for material details that remain unknown.
+
+Resolve these details as needed for the requested plugin:
+
+- The failure action and intended effect.
+- The target cluster and, if relevant, the kubeconfig path and Kubernetes context.
+- The target namespace and resource selector, such as pod name, label selector, namespace pattern, node name, or node label selector.
+- The number of affected resources and scenario timing, including duration, timeout, recovery wait, and force or parallel options when applicable.
+- Whether the user wants an existing workload targeted or a separate example workload to be defined.
+
+Do not guess a broad or ambiguous selector, target the `default` namespace merely because it is a default, or infer that production workloads are safe to disrupt. If a read-only lookup finds multiple plausible targets, show the relevant names and labels and ask the user to choose. Ask concise follow-up questions until the action, target scope, and non-default behavior are clear. Do not generate the final config while a config-critical answer is pending. Use upstream defaults for optional values only when they fit the user's intent, and state which defaults you used.
+
+## Discover cluster context safely
+
+Use cluster discovery only when the user supplied a kubeconfig/context or explicitly asked to use the currently active cluster. Prefer a context named in the request. If a kubeconfig has multiple contexts and the user did not identify one, ask which one to use instead of choosing silently. If no kubeconfig was supplied, check `$KUBECONFIG` only when the user has asked to use the current environment; otherwise ask for the intended cluster context.
+
+Use `kubectl` only for narrow, read-only discovery. Pass the selected kubeconfig and context explicitly. Inspect only the nodes, namespaces, pods, and labels needed to resolve the requested target; use concise columns or JSONPath rather than dumping full objects. Never read or print kubeconfig credentials, Secrets, tokens, certificates, or unrelated workload data. Do not apply manifests, delete or drain resources, or invoke Krkn during discovery.
+
+If the required target cannot be identified from read-only queries, ask the user for its exact namespace/name or selector. Do not broaden the query or target set to force a match.
+
+## Generate minimal, runnable configuration
+
+- Follow the current upstream root config and scenario formats. Configure only the requested scenario type and its selected scenario file unless the user asks to combine scenarios.
+- Keep root settings in the requested config location and the plugin-specific YAML in the requested scenario location. If the user gives no layout, use the repository's `config/` and `scenarios/<platform>/` conventions.
+- Keep scenario file paths relative to the Krkn working directory as expected by the runner. Use the kubeconfig path and context the user selected; do not copy kubeconfig contents into YAML.
+- Use a dedicated namespace and unique label selector for an example workload when practical. If the user expects a runnable example but there is no matching workload, ask whether they want a manifest included; do not create it on the cluster.
+- Use the actual runner filename present in the target project. Upstream Krkn commonly uses `run_kraken.py`; if the user says `run_krakn.py`, check the requested project rather than silently changing or assuming the spelling.
+- Write only the requested files in the requested workspace. Preserve unrelated configs and scenarios.
+- Check YAML syntax and that referenced files and paths line up. Do not run a live chaos scenario as a validation step. Provide the exact command the user can run and state its working directory.
+
+## Report the result
+
+Summarize the selected plugin, kubeconfig/context (without secrets), target selectors, defaults, and files created. Include the upstream ref and source template paths. Provide the runner command, but keep it separate from config generation. If any requirement remains unresolved, ask the next focused question instead of presenting a supposedly final config.
