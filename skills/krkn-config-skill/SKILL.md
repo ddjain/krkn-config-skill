@@ -17,6 +17,19 @@ Never use a local clone as the source for config or scenario template fields. Fe
 - Mention the upstream ref and template paths used when presenting the generated files.
 - For the run command, consult the current [krknctl documentation](https://krkn-chaos.dev/docs/krknctl/usage/) and the installed `krknctl` CLI, if available. Use `krknctl list available` and `krknctl describe <scenario>` to confirm the supported scenario name and its flags; do not infer these from the standalone Python YAML.
 
+## Reconcile with the runner that will execute the config
+
+Upstream templates describe the *shape* of the configuration, but the code that parses it may differ. When the scenario will be executed from a local Krkn checkout (for example via `run_kraken.py`), reconcile the generated config against that checkout before presenting it as runnable:
+
+- Grep the local `run_kraken.py` for direct dictionary accesses such as `config["elastic"]`; every key found this way must exist in the generated root config even when the upstream template omits it. Add missing required sections with safe disabled defaults (for example `elastic: {enable_elastic: False}`).
+- Confirm the scenario-type key under `chaos_scenarios` (for example `pod_disruption_scenarios` vs `pod_scenarios`) exists in the local plugin registry: check the `scenario_plugin_factory` and each plugin's config-key implementation (for example a `get_config_keys()` method) rather than trusting the upstream example key. Adjust the generated config to the key the local registry expects.
+- Do not let this reconciliation widen scope: only add or rename keys the local runner requires; keep all scenario values as already decided.
+- Report the checkout's version (for example `git describe --always`) next to the upstream ref used for templates so any drift is visible to the user.
+
+When execution will use `krknctl` instead of a local checkout, this reconciliation is not needed; krknctl flags come from its own `describe` output.
+
+When launching a local `run_kraken.py`, use the checkout's virtual environment if one exists (for example `.venv/bin/python`) rather than the system Python, to avoid dependency failures such as missing `pyfiglet`.
+
 ## Clarify the scenario before generating files
 
 Translate the user's description into a specific Krkn plugin type and a bounded target. Use answers already present in the conversation; ask only for material details that remain unknown.
